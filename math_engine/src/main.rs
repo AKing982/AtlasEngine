@@ -18,7 +18,7 @@ mod parse_error;
 mod ast_expr;
 
 mod infinite_summation;
-mod MetricTensor;
+mod metrictensor;
 
 #[path="lexer/ast_printer.rs"]
 mod ast_printer;

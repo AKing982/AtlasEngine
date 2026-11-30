@@ -690,7 +690,6 @@ mod tests {
     fn test_dimension_empty_call() {
         let mut parser = create_parser("dim()".to_string());
         let expr = parser.expression().unwrap();
-
         match expr {
             AstExpr::Call { callee, arguments } => {
                 assert!(matches!(
@@ -732,6 +731,179 @@ mod tests {
         );
 
         assert!(parser.expression().is_err());
+    }
+
+    #[test]
+    fn test_matrix_subtraction_call() {
+        let mut parser = create_parser(
+            "matrix([1,2,3],[0,1,2],[1,1,2]) - \
+         matrix([1,0,0],[0,1,0],[0,0,1])".to_string()
+        );
+        let expr = parser.expression().unwrap();
+        match expr {
+            AstExpr::Binary {
+                left,
+                operator,
+                right,
+            } => {
+                assert_eq!(operator.token_type, TokenType::Minus);
+
+                for operand in [left.as_ref(), right.as_ref()] {
+                    match operand {
+                        AstExpr::Call { callee, arguments } => {
+                            assert!(matches!(
+                            callee.as_ref(),
+                            AstExpr::Function { name }
+                                if name.token_type == TokenType::Matrix
+                        ));
+
+                            assert_eq!(arguments.len(), 3);
+
+                            for argument in arguments {
+                                match argument {
+                                    AstExpr::List { elements } => {
+                                        assert_eq!(elements.len(), 3);
+
+                                        for element in elements {
+                                            assert!(matches!(
+                                            element,
+                                            AstExpr::Literal {
+                                                value: Literal::Number(_)
+                                            }
+                                        ));
+                                        }
+                                    }
+                                    _ => panic!("Expected matrix row"),
+                                }
+                            }
+                        }
+                        _ => panic!("Expected matrix function call"),
+                    }
+                }
+            }
+            _ => panic!("Expected binary expression"),
+        }
+    }
+
+    #[test]
+    fn test_matrix_multiplication_call() {
+        let mut parser = create_parser(
+            "matrix([1,2,3],[4,5,6]) * \
+         matrix([7,8],[9,10],[11,12])".to_string()
+        );
+
+        let expr = parser.expression().unwrap();
+
+        match expr {
+            AstExpr::Binary {
+                left,
+                operator,
+                right,
+            } => {
+                assert_eq!(operator.token_type, TokenType::Star);
+
+                // Left matrix: 2 x 3
+                match left.as_ref() {
+                    AstExpr::Call { callee, arguments } => {
+                        assert!(matches!(
+                        callee.as_ref(),
+                        AstExpr::Function { name }
+                            if name.token_type == TokenType::Matrix
+                    ));
+
+                        assert_eq!(arguments.len(), 2);
+
+                        for argument in arguments {
+                            match argument {
+                                AstExpr::List { elements } => {
+                                    assert_eq!(elements.len(), 3);
+                                }
+                                _ => panic!("Expected matrix row"),
+                            }
+                        }
+                    }
+                    _ => panic!("Expected left matrix"),
+                }
+
+                // Right matrix: 3 x 2
+                match right.as_ref() {
+                    AstExpr::Call { callee, arguments } => {
+                        assert!(matches!(
+                        callee.as_ref(),
+                        AstExpr::Function { name }
+                            if name.token_type == TokenType::Matrix
+                    ));
+
+                        assert_eq!(arguments.len(), 3);
+
+                        for argument in arguments {
+                            match argument {
+                                AstExpr::List { elements } => {
+                                    assert_eq!(elements.len(), 2);
+                                }
+                                _ => panic!("Expected matrix row"),
+                            }
+                        }
+                    }
+                    _ => panic!("Expected right matrix"),
+                }
+            }
+            _ => panic!("Expected binary expression"),
+        }
+    }
+
+    #[test]
+    fn test_matrix_addition_call() {
+        let mut parser = create_parser(
+            "matrix([1,2,3],[0,1,2],[1,1,2]) + \
+         matrix([1,0,0],[0,1,0],[0,0,1])".to_string()
+        );
+
+        let expr = parser.expression().unwrap();
+
+        match expr {
+            AstExpr::Binary {
+                left,
+                operator,
+                right,
+            } => {
+                assert_eq!(operator.token_type, TokenType::Plus);
+
+                for operand in [left.as_ref(), right.as_ref()] {
+                    match operand {
+                        AstExpr::Call { callee, arguments } => {
+                            assert!(matches!(
+                            callee.as_ref(),
+                            AstExpr::Function { name }
+                                if name.token_type == TokenType::Matrix
+                        ));
+
+                            assert_eq!(arguments.len(), 3);
+
+                            for argument in arguments {
+                                match argument {
+                                    AstExpr::List { elements } => {
+                                        assert_eq!(elements.len(), 3);
+
+                                        for element in elements {
+                                            assert!(matches!(
+                                            element,
+                                            AstExpr::Literal {
+                                                value: Literal::Number(_)
+                                            }
+                                        ));
+                                        }
+                                    }
+                                    _ => panic!("Expected matrix row"),
+                                }
+                            }
+                        }
+                        _ => panic!("Expected matrix function call"),
+                    }
+                }
+            }
+            _ => panic!("Expected binary expression"),
+        }
     }
 
 

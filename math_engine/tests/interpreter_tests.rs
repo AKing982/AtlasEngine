@@ -522,6 +522,116 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_matrix_addition_rectangular() {
+        let result = evaluate_source(
+            "matrix([1,2,3],[4,5,6]) + \
+         matrix([6,5,4],[3,2,1]);"
+        ).unwrap();
+
+        assert_matrix_close(result, &[
+            vec![7.0, 7.0, 7.0],
+            vec![7.0, 7.0, 7.0],
+        ]);
+    }
+
+    #[test]
+    fn test_matrix_addition_zero_matrix() {
+        let result = evaluate_source(
+            "matrix([1,2],[3,4]) + matrix([0,0],[0,0]);"
+        ).unwrap();
+
+        assert_matrix_close(result, &[
+            vec![1.0, 2.0],
+            vec![3.0, 4.0],
+        ]);
+    }
+
+    #[test]
+    fn test_matrix_addition_negative_components() {
+        let result = evaluate_source(
+            "matrix([1,2],[3,4]) + matrix([-1,-2],[-3,-4]);"
+        ).unwrap();
+
+        assert_matrix_close(result, &[
+            vec![0.0, 0.0],
+            vec![0.0, 0.0],
+        ]);
+    }
+    #[test]
+    fn test_dimension_after_matrix_addition() {
+        let result = evaluate_source(
+            "dim(matrix([1,2,3],[4,5,6]) + \
+             matrix([1,1,1],[1,1,1]));"
+        ).unwrap();
+
+        match result {
+            Value::Vector(v) => {
+                assert_eq!(v.components(), &[2.0, 3.0]);
+            }
+            _ => panic!("Expected dimension vector"),
+        }
+    }
+
+    #[test]
+    fn test_matrix_subtraction_rectangular() {
+        let result = evaluate_source(
+            "matrix([6,5,4],[3,2,1]) - \
+         matrix([1,2,3],[1,2,3]);"
+        ).unwrap();
+
+        assert_matrix_close(result, &[
+            vec![5.0, 3.0, 1.0],
+            vec![2.0, 0.0, -2.0],
+        ]);
+    }
+
+    #[test]
+    fn test_matrix_multiplication() {
+        let result = evaluate_source(
+            "matrix([1,2,3],[4,5,6]) * \
+         matrix([7,8],[9,10],[11,12]);"
+        ).unwrap();
+        match result {
+            Value::Matrix(m) => {
+                assert_eq!(m.rows(), 2);
+                assert_eq!(m.cols(), 2);
+                assert_eq!(
+                    m.components(),
+                    &[
+                        vec![58.0, 64.0],
+                        vec![139.0, 154.0],
+                    ]
+                );
+            }
+            _ => panic!("Expected matrix"),
+        }
+    }
+
+    fn assert_matrix_close(actual: Value, expected: &[Vec<f64>]) {
+        match actual {
+            Value::Matrix(m) => {
+                assert_eq!(m.rows(), expected.len());
+
+                for (actual_row, expected_row) in
+                    m.components().iter().zip(expected.iter())
+                {
+                    assert_eq!(actual_row.len(), expected_row.len());
+
+                    for (a, b) in actual_row.iter().zip(expected_row.iter()) {
+                        assert!(
+                            (a - b).abs() < 1e-10,
+                            "Expected {}, got {}",
+                            b,
+                            a
+                        );
+                    }
+                }
+            }
+            _ => panic!("Expected matrix"),
+        }
+    }
+
 
 
 }

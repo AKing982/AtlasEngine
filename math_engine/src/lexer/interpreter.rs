@@ -62,6 +62,8 @@ impl Interpreter {
                             Ok(Value::Complex(left_complex.subtract(right_complex)))
                         } else if let (Value::Vector(left_vector), Value::Vector(right_vector)) = (&left, &right) {
                             Ok(Value::Vector(left_vector.difference(right_vector)))
+                        } else if let (Value::Matrix(left_matrix), Value::Matrix(right_matrix)) = (&left, &right) {
+                            Ok(Value::Matrix(left_matrix.subtract(right_matrix)))
                         }
                         else{
                             Err(RuntimeError::new(
@@ -87,6 +89,8 @@ impl Interpreter {
                             Ok(Value::Vector(left_vector.scalar_multiply(*right_scalar)))
                         }else if let (Value::Number(left_num), Value::Vector(right_vector)) = (&left, &right){
                             Ok(Value::Vector(right_vector.scalar_multiply(*left_num)))
+                        }else if let (Value::Matrix(left_matrix), Value::Matrix(right_matrix)) = (&left, &right){
+                            Ok(Value::Matrix(left_matrix.multiply(right_matrix)))
                         }
                         else{
                             Err(RuntimeError::new(
@@ -108,6 +112,9 @@ impl Interpreter {
                             }
                             (Value::Vector(left_vec), Value::Vector(right_vec)) => {
                                 Ok(Value::Vector(Vector::add(left_vec, right_vec)))
+                            }
+                            (Value::Matrix(left_matrix), Value::Matrix(right_matrix)) => {
+                                Ok(Value::Matrix(Matrix::add(left_matrix, right_matrix)))
                             }
                             _ => {
                                 todo!()
@@ -327,28 +334,57 @@ impl Interpreter {
                             }
                             TokenType::Matrix => {
                                 if arguments.is_empty() {
-                                    return Err(RuntimeError::new(name,
-                                    "Expected at least one row matrix"))
+                                    return Err(RuntimeError::new(
+                                        name,
+                                        "Expected at least one matrix row",
+                                    ));
                                 }
-                                let mut matrix: Vec<Vec<f64>> = Vec::new();
-                                for argument in arguments.iter(){
+
+                                let rows = arguments.len();
+                                let mut cols = 0;
+                                let mut matrix: Vec<f64> = Vec::new();
+
+                                for argument in arguments.iter() {
                                     match argument {
-                                        AstExpr::List {elements} => {
-                                            let mut row: Vec<f64> = Vec::new();
-                                            for element in elements.iter(){
-                                                let value = self.evaluate(&element)?;
-                                                let number = match value {
-                                                    Value::Number(n) => n,
+                                        AstExpr::List { elements } => {
+                                            if elements.is_empty() {
+                                                return Err(RuntimeError::new(
+                                                    name,
+                                                    "Matrix rows cannot be empty",
+                                                ));
+                                            }
+
+                                            if cols == 0 {
+                                                cols = elements.len();
+                                            } else if cols != elements.len() {
+                                                return Err(RuntimeError::new(
+                                                    name,
+                                                    "Matrix rows must have equal lengths",
+                                                ));
+                                            }
+
+                                            for element in elements.iter() {
+                                                let value = self.evaluate(element)?;
+
+                                                let number: f64 = match value {
+                                                    Value::Number(n)
+                                                    if n.is_finite()
+                                                        && n >= 0.0
+                                                        && n.fract() == 0.0
+                                                        && n < 2.0_f64.powi(usize::BITS as i32) =>
+                                                        {
+                                                            n as usize as f64
+                                                        }
                                                     _ => {
                                                         return Err(RuntimeError::new(
                                                             name,
-                                                            "Vector components must be numbers",
-                                                        ))
+                                                            "Matrix components must be nonnegative integers within usize range",
+                                                        ));
                                                     }
                                                 };
-                                                row.push(number);
+
+                                                matrix.push(number);
                                             }
-                                            matrix.push(row);
                                         }
                                         _ => {
                                             return Err(RuntimeError::new(
@@ -358,7 +394,8 @@ impl Interpreter {
                                         }
                                     }
                                 }
-                                let result = Matrix::from_rows(matrix)
+
+                                let result = Matrix::from_rows(matrix, rows, cols)
                                     .map_err(|message| RuntimeError::new(name, &message))?;
 
                                 Ok(Value::Matrix(result))

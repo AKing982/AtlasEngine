@@ -12,6 +12,24 @@ pub mod token;
 #[path = "vector.rs"]
 pub mod vector;
 
+#[path = "mathset.rs"]
+pub mod mathset;
+
+#[path = "coset_type.rs"]
+pub mod coset_type;
+
+#[path="group.rs"]
+pub mod group;
+
+#[path = "cardinality.rs"]
+pub mod cardinality;
+
+#[path="settype.rs"]
+pub mod set_type;
+
+#[path="binaryop.rs"]
+pub mod binaryop;
+
 #[path = "matrix.rs"]
 pub mod matrix;
 

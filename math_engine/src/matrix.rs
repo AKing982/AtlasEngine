@@ -1,47 +1,55 @@
+use std::arch::aarch64::float64x1x2_t;
+use std::fmt::Debug;
 use crate::vector::Vector;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Matrix {
     rows: usize,
     cols: usize,
-    matrix: Vec<Vec<f64>>,
+    matrix: Vec<f64>,
 }
 
 impl Matrix {
 
     pub(crate) fn new(cols: usize, rows: usize, fill: f64) -> Self {
         Self {
-            matrix: vec![vec![fill; cols]; rows],
+            matrix: vec![fill; rows * cols],
             rows,
             cols,
         }
     }
 
-    pub fn components(&self) -> &[Vec<f64>] {
+    fn index(&self, row: usize, col: usize) -> usize {
+        row * self.cols + col
+    }
+
+    pub fn components(&self) -> &[f64] {
         &self.matrix
     }
 
-    pub fn from_rows(matrix: Vec<Vec<f64>>) -> Result<Self, String> {
-        if matrix.is_empty(){
-            return Err("Matrix must contain at least one row".to_string());
+    pub fn from_rows(
+        matrix: Vec<f64>,
+        rows: usize,
+        cols: usize,
+    ) -> Result<Self, String> {
+        if rows == 0 || cols == 0 {
+            return Err("Matrix dimensions must be greater than zero".to_string());
         }
-        let rows = matrix.len();
-        let cols = matrix[0].len();
-        if cols == 0 {
-            return Err("Matrix must contain at least one column".to_string());
+
+        if rows.checked_mul(cols) != Some(matrix.len()) {
+            return Err("Matrix dimensions do not match element count".to_string());
         }
-        if matrix.iter().any(|row| row.len() != cols){
-            return Err("Matrix must contain all columns".to_string());
-        }
+
         Ok(Self {
             rows,
             cols,
-            matrix
+            matrix,
         })
     }
 
     pub(crate) fn get(&self, row: usize, col: usize) -> f64 {
-        self.matrix[row][col]
+        assert!(row < self.rows && col < self.cols);
+        self.matrix[self.index(row, col)]
     }
 
     pub fn rows(&self) -> usize
@@ -50,7 +58,7 @@ impl Matrix {
     }
 
     pub fn cols(&self) -> usize {
-        self.matrix.first().map_or(0, |r| r.len())
+        self.cols
     }
 
     pub(crate) fn size(&self) -> (usize, usize) {
@@ -58,8 +66,11 @@ impl Matrix {
     }
 
     pub(crate) fn swap(&self, row: usize, col: usize, element: f64) -> Self {
+        assert!(row < self.rows && col < self.cols);
+
         let mut modified = self.matrix.clone();
-        modified[row][col] = element;
+        modified[self.index(row, col)] = element;
+
         Self {
             matrix: modified,
             cols: self.cols,
@@ -72,15 +83,10 @@ impl Matrix {
             panic!("Cannot perform matrix subtraction on matrices of different sizes");
         }
 
-        let subtracted_data: Vec<Vec<f64>> = self.matrix
+        let subtracted_data: Vec<f64> = self.matrix
             .iter()
             .zip(other.matrix.iter())
-            .map(|(row_a, row_b)| {
-                row_a.iter()
-                    .zip(row_b.iter())
-                    .map(|(&a, &b)| a - b)
-                    .collect()
-            })
+            .map(|(&a,&b)| a - b)
             .collect();
         Self {
             matrix: subtracted_data,
@@ -95,17 +101,11 @@ impl Matrix {
         }
 
         // sum each row component-wise
-        let summed_rows: Vec<Vec<f64>> = self.matrix
+        let summed_rows: Vec<f64> = self.matrix
             .iter()
             .zip(other.matrix.iter())
-            .map(|(row_a,row_b)|{
-                row_a.iter()
-                    .zip(row_b.iter())
-                    .map(|(&a, &b)| a + b)
-                    .collect()
-            })
+            .map(|(&a, &b)| a + b)
             .collect();
-
         // reconstruct a new matrix with the new added components for each entry
         Self {
             matrix: summed_rows,
@@ -115,35 +115,24 @@ impl Matrix {
     }
 
     pub(crate) fn trace(&self) -> f64 {
-        let rows = self.matrix.len();
-        let cols = self.matrix[0].len();
-        if rows != cols {
-            panic!("Cannot perform the trace on a non square matrix");
+        if !self.is_square(){
+            panic!("Cannot perform the trace on a non-square matrix");
         }
-        let mut sum = 0.0;
-        for i in 0..rows {
-            sum += self.matrix[i][i];
-        }
-        sum
+        (0..self.rows)
+            .map(|i| self.matrix[i * self.cols + i] as f64)
+            .sum()
     }
 
     pub(crate) fn diagonal(&self, is_left: bool) -> f64 {
-        let rows = self.matrix.len();
-        let cols = self.matrix[0].len();
-        if rows != cols || rows < 2{
-            panic!("Cannot perform diagonal operation on square matrix of dimension less than 2");
+        if !self.is_square() || self.rows < 2 {
+            panic!("Cannot perform the diagonal on a non-square matrix");
         }
-        let mut product: f64 = 1.0;
-        if is_left {
-            for i in 0..rows {
-                product *= self.matrix[i][i]
-            }
-        }else{
-            for i in 0..rows {
-                product *= self.matrix[i][cols - i - 1];
-            }
-        }
-        product
+        (0..self.rows)
+            .map(|i| {
+                let col = if is_left {i} else {self.cols -i - 1};
+                self.matrix[i * self.cols + col] as f64
+            })
+            .product()
     }
 
     pub(crate) fn determinant(&self) -> f64 {
@@ -167,18 +156,19 @@ impl Matrix {
 
     pub(crate) fn multiply(&self, other: &Self) -> Self {
         if self.cols != other.rows {
-            panic!("Matrix multiplication not possible: left.cols ({}) != right.rows ({})", self.cols, other.rows);
+            panic!("Matrix multiplication not possible: left.cols ({}) != right.rows ({})",
+            self.cols, other.rows);
         }
-        let mut result = vec![vec![0.0; other.cols]; self.rows];
+        let mut result: Vec<f64> = vec![0.0; self.rows * other.cols];
         for i in 0..self.rows {
             for j in 0..other.cols {
                 let mut sum = 0.0;
                 for k in 0..self.cols {
-                    let a = self.matrix[i][j];
-                    let b = other.matrix[k][j];
+                    let a = self.matrix[i * self.cols + k];
+                    let b = self.matrix[k * other.cols + j];
                     sum += a * b;
                 }
-                result[i][j] = sum;
+                result[i * self.cols + j] = sum;
             }
         }
         Self {
@@ -188,58 +178,41 @@ impl Matrix {
         }
     }
 
-    pub(crate) fn inverse(&self) -> Self {
-        let rows = self.size().0;
-        let cols = self.size().1;
-        if rows != cols {
-            panic!("Unable to perform inversion of a non square matrix");
+    pub(crate) fn inverse(&self) -> Vec<f64> {
+       if !self.is_square() {
+           panic!("Unable to perform inversion of a non-square matrix");
+       }
+        if self.rows != 2 {
+            panic!("Inverse only implemented for 2x2 matrices");
         }
-
-        if rows == 2 {
-            // first get the determinant
-            let determinant = self.determinant();
-            if determinant == 0.0 {
-                panic!("Determinant is zero. Cannot calculate the inverse matrix.");
-            }
-            let one_over_determinant = (1.0 / determinant);
-            let a = self.matrix[0][0];
-            let b = self.matrix[0][1];
-            let c = self.matrix[1][0];
-            let d = self.matrix[1][1];
-            let inverse_matrix = vec![vec![d * one_over_determinant, -b * one_over_determinant,
-            ],
-                                      vec![-c * one_over_determinant, a * one_over_determinant, ], ];
-            return Self {
-                rows: 2,
-                cols: 2,
-                matrix: inverse_matrix,
-            };
+        let determinant = self.determinant();
+        if determinant == 0.0 {
+            panic!("Determinant is zero. Matrix is singular");
         }
-        panic!("No implementation for n x n matrices greater than n = 2 yet.");
+        let a = self.matrix[0] as f64;
+        let b = self.matrix[1] as f64;
+        let c = self.matrix[2] as f64;
+        let d = self.matrix[3] as f64;
+        vec![
+            d / determinant,
+            -b / determinant,
+            -c / determinant,
+            a / determinant,
+        ]
     }
 
     pub(crate) fn eye(dim: usize) -> Self {
-        if dim < 0 || dim == 0{
-            panic!("The dimension must be greater than zero");
+        if dim == 0 {
+            panic!("The dimension must be greater than zero.");
         }
-        let rows = dim;
-        let cols = dim;
-        let mut identity: Vec<Vec<f64>> = Vec::with_capacity(rows);
-        for i in 0..rows {
-            let mut row = Vec::with_capacity(cols);
-            for j in 0..cols {
-                if i == j {
-                    row.push(1.0);
-                }else{
-                    row.push(0.0);
-                }
-            }
-            identity.push(row);
+        let mut identity = vec![0.0; dim * dim];
+        for i in 0..dim {
+            identity[i * dim + i] = 1.0;
         }
         Self {
-            cols,
-            rows,
-            matrix: identity
+            rows: dim,
+            cols: dim,
+            matrix: identity,
         }
     }
 
@@ -248,32 +221,18 @@ impl Matrix {
     }
 
     pub(crate) fn transpose(&self) -> Self {
-        let size = self.size();
-        let rows = size.0;
-        let cols = size.1;
-        if (rows < 0 && cols < 0) || (rows == 1 && cols == 1) {
-            panic!("Unable to perform transpose operation on matrix of dimension less than zero or equal to one");
-        }
-
-        for i in 0..rows {
-            for j in 0..cols {
-
+        let mut result = vec![0.0; self.rows * self.cols];
+        for i in 0..self.rows {
+            for j in 0..self.cols {
+                result[j * self.rows + i] =
+                    self.matrix[i * self.cols + j];
             }
         }
-
-        if rows == 2 {
-            let a = self.matrix[0][0];
-            let b = self.matrix[0][1];
-            let c = self.matrix[1][0];
-            let d = self.matrix[0][0];
-            let transposed_matrix: Vec<Vec<f64>> = vec![vec![a, c,], vec![b, d],];
-            return Self {
-                matrix: transposed_matrix,
-                rows: self.rows,
-                cols: self.cols,
-            }
+        Self {
+            rows: self.cols,
+            cols: self.rows,
+            matrix: result,
         }
-        panic!("No implementation for transpose for dimensions n > 2 yet");
     }
     
     pub(crate) fn print_size(&self) {
@@ -285,7 +244,7 @@ impl Matrix {
         for i in 0..self.rows {
             print!("[");
             for j in 0..self.cols {
-                print!("{}", self.matrix[i][j]);
+                print!("{}", self.matrix[i * self.cols + j]);
                 if j < self.cols - 1 {
                     print!(", ");
                 }
